@@ -45,9 +45,12 @@ from .const import (
     CONF_BASE_FRAME_HEX,
     CONF_EMITTER_ENTITY_ID,
     CONF_HUMIDITY_SENSOR,
+    CONF_SEND_DELAY,
     CONF_TEMPERATURE_SENSOR,
+    DEFAULT_SEND_DELAY,
     DEVICE_MODEL,
     DOMAIN,
+    MAX_SEND_DELAY,
 )
 from .ir_protocol import (
     DEFAULT_AUTO_CLEAN,
@@ -155,6 +158,12 @@ class MHIIRClimateEntity(ClimateEntity, RestoreEntity):
         self._last_swing_mode: str | None = None
         self._last_swing_horizontal_mode: str | None = None
         self._cancel_boost_reset = None
+        self._send_delay = _send_delay(config.get(CONF_SEND_DELAY))
+        # A deferred send (`_send_delay` > 0): the timer, and the one-shot
+        # arguments collected from the calls it stands for.
+        self._cancel_pending_send = None
+        self._pending_off_hvac_mode: HVACMode | None = None
+        self._pending_start_auto_clean = False
 
         self._attr_name = self._name
         self._attr_unique_id = entry.unique_id or entry.entry_id
@@ -198,6 +207,13 @@ class MHIIRClimateEntity(ClimateEntity, RestoreEntity):
                 self._async_tracked_state_changed,
             )
         )
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Send a change still waiting for its delay rather than drop it."""
+
+        if self._cancel_pending_send is not None:
+            await self._async_flush_pending_send()
+        await super().async_will_remove_from_hass()
 
     @property
     def available(self) -> bool:
@@ -526,6 +542,82 @@ class MHIIRClimateEntity(ClimateEntity, RestoreEntity):
         start_auto_clean: bool = False,
         install_position: str | None = None,
     ) -> None:
+        """Send the entity's current target state, now or after the send delay.
+
+        Every MHI frame carries the complete state, so a burst of changes only
+        needs its last frame. With a send delay the first change of a burst
+        starts the timer and the frame is built when it fires, from the state
+        as it is then; later changes in the window ride along. The window is
+        fixed from the first change, so nothing waits longer than the delay.
+
+        An installation position is a one-shot command a user asked for
+        explicitly and is never deferred.
+        """
+
+        if off_hvac_mode is not None:
+            self._pending_off_hvac_mode = off_hvac_mode
+        self._pending_start_auto_clean |= start_auto_clean
+
+        if self._send_delay <= 0 or install_position is not None:
+            await self._async_flush_pending_send(install_position=install_position)
+            return
+
+        if self._cancel_pending_send is None:
+            self._cancel_pending_send = async_call_later(
+                self.hass,
+                self._send_delay,
+                self._pending_send_elapsed,
+            )
+
+    @callback
+    def _pending_send_elapsed(self, _now) -> None:
+        """The send delay is over: send what has accumulated."""
+
+        self._cancel_pending_send = None
+        self.hass.async_create_task(
+            self._async_send_pending_logged(),
+            f"{DOMAIN} deferred IR send",
+        )
+
+    async def _async_send_pending_logged(self) -> None:
+        """A deferred send has no caller left to report an error to."""
+
+        try:
+            await self._async_flush_pending_send()
+        except HomeAssistantError as err:
+            _LOGGER.error("Deferred IR command for %s failed: %s", self._name, err)
+
+    async def _async_flush_pending_send(
+        self,
+        *,
+        install_position: str | None = None,
+    ) -> None:
+        """Send now, cancelling any timer and using what it collected."""
+
+        if self._cancel_pending_send is not None:
+            self._cancel_pending_send()
+            self._cancel_pending_send = None
+        off_hvac_mode = self._pending_off_hvac_mode
+        # Auto clean runs after a unit is switched off. If it was switched on
+        # again within the window, there is nothing to clean after.
+        start_auto_clean = (
+            self._pending_start_auto_clean and self._attr_hvac_mode == HVACMode.OFF
+        )
+        self._pending_off_hvac_mode = None
+        self._pending_start_auto_clean = False
+        await self._async_send_ir_frame(
+            off_hvac_mode=off_hvac_mode,
+            start_auto_clean=start_auto_clean,
+            install_position=install_position,
+        )
+
+    async def _async_send_ir_frame(
+        self,
+        *,
+        off_hvac_mode: HVACMode | None = None,
+        start_auto_clean: bool = False,
+        install_position: str | None = None,
+    ) -> None:
         """Send an IR command representing the entity's current target state."""
 
         power_on = self._attr_hvac_mode != HVACMode.OFF
@@ -749,9 +841,9 @@ class MHIIRClimateEntity(ClimateEntity, RestoreEntity):
             await self._async_send_current_state()
 
     async def async_force_send_current_state(self) -> None:
-        """Force-send the current IR state."""
+        """Force-send the current IR state, without waiting for a send delay."""
 
-        await self._async_send_current_state()
+        await self._async_flush_pending_send()
 
 
 def _validated_restore_settings(settings: dict[str, Any]) -> dict[str, Any]:
@@ -789,6 +881,15 @@ def _validated_restore_settings(settings: dict[str, Any]) -> dict[str, Any]:
         if isfinite(number):
             result[key] = _clamp_temperature(number) if key == ATTR_TEMPERATURE else number
     return result
+
+
+def _send_delay(value: Any) -> float:
+    """The configured send delay in seconds, within 0..MAX_SEND_DELAY."""
+
+    delay = _maybe_float(value, DEFAULT_SEND_DELAY)
+    if delay is None or not isfinite(delay):
+        return DEFAULT_SEND_DELAY
+    return min(MAX_SEND_DELAY, max(0.0, delay))
 
 
 def _optional_entity_id(value: Any) -> str | None:

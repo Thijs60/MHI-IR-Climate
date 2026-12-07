@@ -17,9 +17,12 @@ from .const import (
     CONF_BASE_FRAME_HEX,
     CONF_EMITTER_ENTITY_ID,
     CONF_HUMIDITY_SENSOR,
+    CONF_SEND_DELAY,
     CONF_TEMPERATURE_SENSOR,
     DEFAULT_NAME,
+    DEFAULT_SEND_DELAY,
     DOMAIN,
+    MAX_SEND_DELAY,
 )
 from .entity_validation import async_is_sensor_entity_valid
 from .ir_protocol import DEFAULT_BASE_FRAME_HEX, validate_base_frame_hex
@@ -143,6 +146,20 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
 
     _add_optional_entity_selector(schema, CONF_TEMPERATURE_SENSOR, defaults)
     _add_optional_entity_selector(schema, CONF_HUMIDITY_SENSOR, defaults)
+    schema[
+        vol.Optional(
+            CONF_SEND_DELAY,
+            default=defaults.get(CONF_SEND_DELAY, DEFAULT_SEND_DELAY),
+        )
+    ] = selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=MAX_SEND_DELAY,
+            step=0.1,
+            unit_of_measurement="s",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
 
     return vol.Schema(schema)
 

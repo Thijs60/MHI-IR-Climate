@@ -10,9 +10,17 @@ PLATFORMS = [Platform.CLIMATE, Platform.SELECT, Platform.BUTTON, Platform.SWITCH
 CONF_BASE_FRAME_HEX = "base_frame_hex"
 CONF_EMITTER_ENTITY_ID = "emitter_entity_id"
 CONF_HUMIDITY_SENSOR = "humidity_sensor"
+CONF_SEND_DELAY = "send_delay"
 CONF_TEMPERATURE_SENSOR = "temperature_sensor"
 
 DEFAULT_NAME = "MHI Air Conditioner"
+
+# Seconds to wait before sending, so that several changes made in quick
+# succession (an automation or thermostat setting mode, temperature and fan
+# one call at a time) go out as one IR frame -- one beep -- instead of one
+# each. 0 sends every change immediately, as before.
+DEFAULT_SEND_DELAY = 0.0
+MAX_SEND_DELAY = 5.0
 
 DEVICE_MODEL = "MHI ZSA Series (Avanti)"
 

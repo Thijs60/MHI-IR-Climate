@@ -10,12 +10,14 @@
           "emitter_entity_id": "Infrared emitter",
           "base_frame_hex": "Base IR frame",
           "temperature_sensor": "Room temperature sensor",
-          "humidity_sensor": "Room humidity sensor"
+          "humidity_sensor": "Room humidity sensor",
+          "send_delay": "Send delay"
         },
         "data_description": {
           "base_frame_hex": "A 19-byte MHI base frame as hexadecimal. The default is the frame used by the tested ZSA-series remotes.",
           "temperature_sensor": "Optional sensor shown as the climate entity current temperature.",
-          "humidity_sensor": "Optional sensor shown as the climate entity current humidity."
+          "humidity_sensor": "Optional sensor shown as the climate entity current humidity.",
+          "send_delay": "Seconds to wait before sending, so that changes made in quick succession (mode, temperature, fan) go out as one IR command and the unit beeps once. 0 sends every change immediately."
         }
       }
     },
@@ -38,12 +40,14 @@
           "emitter_entity_id": "Infrared emitter",
           "base_frame_hex": "Base IR frame",
           "temperature_sensor": "Room temperature sensor",
-          "humidity_sensor": "Room humidity sensor"
+          "humidity_sensor": "Room humidity sensor",
+          "send_delay": "Send delay"
         },
         "data_description": {
           "base_frame_hex": "A 19-byte MHI base frame as hexadecimal. The default is the frame used by the tested ZSA-series remotes.",
           "temperature_sensor": "Optional sensor shown as the climate entity current temperature.",
-          "humidity_sensor": "Optional sensor shown as the climate entity current humidity."
+          "humidity_sensor": "Optional sensor shown as the climate entity current humidity.",
+          "send_delay": "Seconds to wait before sending, so that changes made in quick succession (mode, temperature, fan) go out as one IR command and the unit beeps once. 0 sends every change immediately."
         }
       }
     },
