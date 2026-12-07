@@ -57,6 +57,7 @@ During setup, choose:
 
 - **Room temperature sensor**: Optional sensor shown as the climate current temperature.
 - **Room humidity sensor**: Optional sensor shown as the climate current humidity.
+- **Send delay**: Seconds to wait before sending (default `0`, send immediately). Every MHI frame carries the complete state, so when a thermostat or automation sets mode, temperature and fan in separate calls, a delay of about `1` second sends them as one command, and the unit beeps once instead of three times. The window starts at the first change, so no command waits longer than the delay. **Force send IR command** and installation position commands are never delayed.
 
 The device model shown in Home Assistant is fixed as **MHI ZSA Series (Avanti)** because the current protocol profile is shared by the tested ZSA/Avanti units.
 
